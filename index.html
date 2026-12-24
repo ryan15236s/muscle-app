@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muscle monitor</title>
+<style>
+:root{--bg:#eef2f6;--ink:#14213d;--card:#fff;--line:#c9d3df;--fire:#c8235b;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101a2e;--ink:#e8eef7;--card:#182540;--line:#34466a;--fire:#ff5c8d;color-scheme:dark}}
+:root{--mus:color-mix(in srgb,var(--line) 52%,var(--card));--hot:color-mix(in srgb,var(--fire) 64%,var(--card))}
+body{margin:0 auto;max-width:34rem;padding:1rem;background:var(--bg);color:var(--ink);font:1rem/1.4 system-ui,sans-serif}
+h1{font-size:1.1rem;margin:0}
+#top{font-size:2.4rem;font-weight:800;line-height:1.1;margin:.5rem 0 1rem;color:var(--fire)}
+button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:.4rem;padding:.55rem .8rem}
+.row{background:var(--card);padding:.6rem;margin-top:.5rem;border-radius:.4rem}
+.head{display:flex;justify-content:space-between;gap:.5rem;align-items:baseline}
+.nm{font-weight:600}
+#raw{font-size:.8rem;opacity:.7;margin:.2rem 0;word-break:break-word}
+.head b{font-size:1.5rem;font-variant-numeric:tabular-nums}
+.row.stale{opacity:.5}
+#tips .live{margin-left:auto;font-size:1.25rem;font-variant-numeric:tabular-nums}
+.bar{height:.9rem;margin-top:.5rem;background:var(--line)}
+.bar i{display:block;height:100%;width:0;background:var(--fire)}
+#plan select{width:100%;max-width:100%}
+[aria-pressed=true]{border-color:var(--fire);border-width:3px}
+
+/* sensor cards */
+#tips{list-style:none;margin:.7rem 0 0;padding:0;display:grid;gap:.4rem}
+#tips li{display:flex;gap:.4rem;align-items:stretch}
+#tips .s{flex:1;display:flex;gap:.7rem;align-items:center;text-align:left;padding:.45rem .7rem}
+#tips .s[aria-pressed=true]{padding:calc(.45rem - 2px) calc(.7rem - 2px)}
+#tips .n{flex:none;width:1.7rem;height:1.7rem;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:700}
+#tips small{display:block;font-size:.82rem;line-height:1.3;opacity:.78}
+#tips .act{flex:none;display:flex;flex-direction:column;gap:.3rem;justify-content:center}
+#tips .act button{padding:.3rem .6rem;font-size:.85rem}
+#addsensor{margin-top:.5rem}
+button:disabled{opacity:.45}
+#views{display:flex;gap:.4rem;margin-top:.7rem}
+#views button{flex:1}
+#views [aria-pressed=true]{padding:calc(.55rem - 2px) calc(.8rem - 2px)}
+#mapnote{position:sticky;top:0;z-index:2;margin:.3rem 0 0;padding:.45rem 0;min-height:2.7em;background:var(--bg);font-size:.92rem;line-height:1.35}
+
+/* body map */
+#map svg{display:block;width:100%;margin:.2rem auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.body{fill:var(--card);stroke:var(--ink);stroke-width:.9;stroke-linejoin:round}
+.m{fill:var(--mus);stroke:var(--ink);stroke-opacity:.72;stroke-width:.45;stroke-linejoin:round;cursor:pointer}
+.m.on{fill:var(--hot)}
+.m.sel{stroke:var(--fire);stroke-opacity:1;stroke-width:1.1}
+.armed .m:hover{fill:var(--hot)}
+.fib{fill:none;stroke:var(--ink);stroke-opacity:.27;stroke-width:.32;stroke-linecap:round;pointer-events:none}
+.bone{fill:none;stroke:var(--ink);stroke-opacity:.5;stroke-width:.5;stroke-dasharray:1.6 1.2;stroke-linecap:round;pointer-events:none}
+.tdn{fill:var(--card);stroke:var(--ink);stroke-opacity:.55;stroke-width:.4;pointer-events:none}
+.pt{fill:var(--ink);fill-opacity:.5;pointer-events:none}
+.dot{cursor:pointer}
+.dot .hit{fill:transparent}
+.dot .d{fill:var(--ink);stroke:var(--bg);stroke-width:1.2}
+.dot.cur .d{stroke:var(--fire);stroke-width:1.9}
+.dot text{font:700 6.4px system-ui;text-anchor:middle;fill:var(--bg);pointer-events:none}
+.ghost{fill:none;stroke:var(--fire);stroke-width:.9;stroke-dasharray:1.5 1.2;pointer-events:none}
+.lbl{font:600 7px system-ui;text-anchor:middle;fill:var(--ink);opacity:.6;pointer-events:none}
+.pop{transform-box:fill-box;transform-origin:center;animation:pop .22s ease-out}
+@keyframes pop{from{transform:scale(.4)}}
+@media(prefers-reduced-motion:reduce){.pop{animation:none}}
+h2{font-size:1rem;margin:.8rem 0 .4rem}
+input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:.4rem;padding:.55rem .8rem;width:100%;box-sizing:border-box;margin:.3rem 0}
+#clist{list-style:none;margin:0 0 1rem;padding:0;display:grid;gap:.4rem}
+#clist li{display:flex;gap:.4rem;align-items:stretch}
+#clist .open{flex:1;text-align:left}
+#clist small{display:block;opacity:.75}
+#clist .sm{padding:.3rem .6rem;font-size:.85rem;align-self:center}
+#nb{display:flex;gap:.4rem;margin:.3rem 0 .6rem}
+#bar{display:flex;justify-content:space-between;align-items:center;gap:.5rem}
+#who{margin:.4rem 0}
+#calib{background:var(--card);border:1px solid var(--line);border-radius:.4rem;padding:.8rem;margin:.6rem 0}
+#calib h2{margin:0 0 .3rem}
+#cbig{font-size:3.2rem;font-weight:800;color:var(--fire);line-height:1.1;min-height:1.1em}
+#cbt{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.6rem}
+#cbt .go{border-color:var(--fire);border-width:2px}
+</style></head><body>
+<h1>Muscle monitor</h1>
+<section id="clients">
+<h2>Clients</h2>
+<ul id="clist"></ul>
+<form id="newc">
+<label for="cname">New client</label>
+<input id="cname" autocomplete="off" maxlength="40" placeholder="Client name">
+<div id="nb" role="group" aria-label="Body type"><button type="button" data-nb="man" aria-pressed="true">Man</button><button type="button" data-nb="woman" aria-pressed="false">Woman</button></div>
+<button type="submit">Add client</button>
+</form>
+</section>
+<section id="app" hidden>
+<div id="bar"><b id="who-name"></b><button id="switch" type="button">Switch client</button></div>
+<div id="top">No signal yet</div>
+<div id="calib" hidden><h2 id="ct"></h2><p id="cx"></p><div id="cbig"></div><div class="bar"><i id="cbar"></i></div><div id="cbt"></div></div>
+<div id="who">Body type: <button data-body="man" aria-pressed="false">Man</button> <button data-body="woman" aria-pressed="false">Woman</button></div>
+<div id="plan">
+<label for="move">Movement</label>
+<select id="move"></select>
+<ol id="tips"></ol>
+<button id="addsensor">Add sensor</button>
+<div id="views" role="group" aria-label="Body view">
+<button data-view="0" aria-pressed="false">Front</button><button data-view="1" aria-pressed="false">Back</button><button data-view="2" aria-pressed="false">Both</button></div>
+<p id="mapnote" role="status"></p>
+<div id="map"></div>
+</div>
+<button id="add">Connect a sensor board</button>
+<button id="basel">Set baselines</button>
+<button id="cal">Calibrate board</button>
+<button id="demo">Try demo</button>
+<p id="msg" role="status">Connect a board, then calibrate it and set baselines.</p>
+<p id="raw"></p>
+<div id="list"></div>
+</section>
+<script>
+const SVC='6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+      RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e',
+      TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const $=id=>document.getElementById(id);
+const rows={}, writers=[];
+const MAX=12, PIN={Upper:32,Mid:33,Lower:34};   // pins of the standard three-sensor board
+
+/* ===================== clients (profiles) =====================
+   Each client keeps their own body type, sensors, placements and baselines. */
+let store={profiles:{},active:null};
+let prof=null;                                   // the open client
+let custom={}, sensors=['Upper','Mid','Lower'], removed=[], base={}, body='man';
+const saveAll=()=>{try{localStorage.setItem('mm_clients',JSON.stringify(store))}catch(e){}};
+const strs=a=>Array.isArray(a)?a.filter(x=>typeof x==='string'):[];
+const obj=o=>o&&typeof o==='object'&&!Array.isArray(o)?o:{};
+function blank(name,bodyType){
+  return {id:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name,body:bodyType,
+    sensors:['Upper','Mid','Lower'],removed:[],custom:{},base:{},created:Date.now(),used:Date.now(),calibAt:0};
+}
+function fix(p){          // make stored data safe to use
+  p.name=String(p.name||'Client').slice(0,40);p.body=p.body==='woman'?'woman':'man';
+  p.sensors=strs(p.sensors).slice(0,MAX);if(!p.sensors.length)p.sensors=['Upper','Mid','Lower'];
+  p.removed=strs(p.removed);p.custom=obj(p.custom);p.base=obj(p.base);p.used=+p.used||0;p.calibAt=+p.calibAt||0;
+  return p;
+}
+try{
+  const t=JSON.parse(localStorage.getItem('mm_clients'));
+  if(t&&t.profiles)for(const [k,p] of Object.entries(obj(t.profiles)))store.profiles[k]=fix(Object.assign(blank('Client','man'),p,{id:k}));
+}catch(e){}
+if(!Object.keys(store.profiles).length){          // bring over data saved before clients existed
+  try{
+    const oc=JSON.parse(localStorage.getItem('placements')),os=JSON.parse(localStorage.getItem('sensors'));
+    if(oc||os){
+      const p=blank('My profile','man');p.custom=obj(oc);
+      if(os){p.sensors=strs(os.list);p.removed=strs(os.removed)}
+      store.profiles[p.id]=fix(p);saveAll();
+    }
+  }catch(e){}
+}
+function renderClients(){
+  const list=Object.values(store.profiles).sort((a,b)=>b.used-a.used);
+  $('clist').innerHTML=list.length?list.map(p=>`<li><button class="open" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${p.body==='woman'?'Woman':'Man'}, ${p.calibAt?'baselines set '+new Date(p.calibAt).toLocaleDateString():'no baselines yet'}</small></button><button class="sm ren" data-id="${esc(p.id)}">Rename</button><button class="sm del" data-id="${esc(p.id)}">Delete</button></li>`).join(''):'<li>No clients yet. Add your first client below.</li>';
+}
+function openProfile(id){
+  const p=store.profiles[id];if(!p)return;
+  closeCalib();
+  prof=p;store.active=id;p.used=Date.now();
+  custom=p.custom;sensors=p.sensors;removed=p.removed;base=p.base;body=p.body;
+  for(const k of Object.keys(rows))delete rows[k];
+  $('list').innerHTML='';armed=-1;popped=-1;
+  $('clients').hidden=true;$('app').hidden=false;$('who-name').textContent=p.name;
+  paintBody();pickView();renderTips();draw();say(HINT);saveAll();
+  if(needsBase().length)openCalib(true);        // first thing: set 0% and 100% for this client
+}
+function closeProfile(){closeCalib();prof=null;$('app').hidden=true;$('clients').hidden=false;renderClients()}
+let newBody='man';
+for(const b of document.querySelectorAll('#nb button'))b.onclick=()=>{
+  newBody=b.dataset.nb;for(const x of document.querySelectorAll('#nb button'))x.setAttribute('aria-pressed',x===b);
+};
+$('newc').onsubmit=e=>{
+  e.preventDefault();
+  const name=$('cname').value.trim();if(!name){$('cname').focus();return}
+  const p=blank(name,newBody);store.profiles[p.id]=p;saveAll();$('cname').value='';openProfile(p.id);
+};
+$('clist').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-id]');if(!b)return;
+  const p=store.profiles[b.dataset.id];if(!p)return;
+  if(b.classList.contains('open'))openProfile(p.id);
+  else if(b.classList.contains('ren')){const n=(prompt('Client name',p.name)||'').trim();if(n){p.name=n.slice(0,40);saveAll();renderClients()}}
+  else if(b.classList.contains('del')&&confirm('Delete '+p.name+' and their baselines?')){delete store.profiles[p.id];saveAll();renderClients()}
+});
+$('switch').onclick=closeProfile;
+
+/* ===================== live readout and Bluetooth ===================== */
+function makeRow(key,label){
+  const el=document.createElement('div');el.className='row';
+  el.innerHTML='<div class="head"><span class="nm"></span><b>0%</b></div><div class="bar"><i></i></div>';
+  $('list').append(el);
+  const r=rows[key]={el,nm:el.querySelector('.nm'),label,pct:0,at:0};
+  syncRows();orderRows();
+  return r;
+}
+// rows follow the order of the sensor cards
+function orderRows(){
+  const rank=r=>{const i=sensors.indexOf(r.label);return i<0?99:i};
+  for(const r of Object.values(rows).sort((a,b)=>rank(a)-rank(b)))$('list').append(r.el);
+}
+// A label the board reports becomes a sensor automatically (unless you removed it)
+function track(label){
+  if(removed.includes(label))return false;
+  if(sensors.includes(label))return true;
+  if(sensors.length>=MAX)return false;
+  const hasRow=l=>Object.values(rows).some(r=>r.label===l);
+  const ph=sensors.findIndex(l=>/^S\d+$/.test(l)&&!hasRow(l));      // fill an empty "Add sensor" slot first
+  if(ph>=0){
+    const old=sensors[ph];sensors[ph]=label;
+    for(const mv of Object.values(custom))if(old in mv){mv[label]=mv[old];delete mv[old]}
+  }else sensors.push(label);
+  saveAll();
+  orderRows();renderTips();draw();
+  return true;
+}
+function update(key,label,raw){
+  const r=rows[key]||makeRow(key,label);
+  r.raw=raw;r.pct=scale(label,raw);r.at=Date.now();
+  r.el.querySelector('b').textContent=r.pct+'%';
+  r.el.querySelector('i').style.width=r.pct+'%';
+  if(flow&&flow.phase==='rec'){                  // collect samples for the baseline test
+    const st=flow.steps[flow.i];
+    if(st.t==='rest'?flow.ids.includes(label):st.id===label)(flow.buf[label]=flow.buf[label]||[]).push(raw);
+  }
+  paintLive();
+}
+const boards=[];   // connected boards, in the order they first report
+function sensorId(board,label){
+  if(board==='demo')return label;
+  let k=boards.indexOf(board);if(k<0)k=boards.push(board)-1;
+  return k?label+'#'+(k+1):label;
+}
+const lastRaw={};
+function handle(board,line){
+  if(!prof)return;                                 // open a client first
+  const k=board==='demo'?'demo':'board '+(boards.indexOf(board)+1||boards.length+1);
+  // "Upper 45%", "Bicep L: 45%" and "Ch4=45.5%" all work
+  const found=[...line.matchAll(/([A-Za-z_][\w\- ]*?)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*%/g)];
+  if(!found.length){$('msg').textContent=line;return}
+  for(const [,raw,p] of found){
+    const label=raw.trim(),id=sensorId(board,label);
+    if(track(id))update(board+label,id,+p);
+    else if(!removed.includes(id)&&sensors.length>=MAX)$('msg').textContent='More than '+MAX+' sensors. Remove one to show '+id+'.';
+  }
+  lastRaw[board==='demo'?'demo':'board '+(boards.indexOf(board)+1)]=line.trim();
+  $('raw').textContent='Receiving: '+Object.entries(lastRaw).map(([n,l])=>n+' says "'+l+'"').join('; ');
+}
+const fresh=r=>Date.now()-r.at<2000;
+// live reading for a sensor id
+const liveOf=label=>{const v=Object.values(rows).filter(r=>r.label===label&&fresh(r));return v.length?Math.max(...v.map(r=>r.pct)):null};
+function paintLive(){
+  for(const el of document.querySelectorAll('#tips .live')){const v=liveOf(el.dataset.l);el.textContent=v===null?'--':v+'%'}
+  for(const r of Object.values(rows))r.el.classList.toggle('stale',!fresh(r));
+}
+setInterval(()=>{
+  const best=Object.values(rows).filter(fresh).sort((a,b)=>b.pct-a.pct)[0];
+  $('top').textContent=!best?'No signal yet':best.pct>10?best.nm.textContent+' '+best.pct+'%':'At rest';
+  paintLive();
+},300);
+
+$('add').onclick=async()=>{
+  if(!navigator.bluetooth){$('msg').textContent='This browser has no Bluetooth. Use Chrome on Android or the Bluefy browser on iPhone.';return}
+  try{
+    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
+    const svc=await(await dev.gatt.connect()).getPrimaryService(SVC);
+    const tx=await svc.getCharacteristic(TX), rx=await svc.getCharacteristic(RX);
+    let buf='';const dec=new TextDecoder();
+    tx.addEventListener('characteristicvaluechanged',e=>{
+      buf+=dec.decode(e.target.value,{stream:true});
+      const lines=buf.split('\n');buf=lines.pop();
+      lines.forEach(l=>handle(dev.id,l));
+    });
+    await tx.startNotifications();
+    const w={dev,rx};writers.push(w);
+    dev.addEventListener('gattserverdisconnected',()=>{
+      writers.splice(writers.indexOf(w),1);$('msg').textContent='A board disconnected. Connect it again.';
+    });
+    $('msg').textContent='Connected. Tap Calibrate board, then Set baselines.';
+  }catch(e){$('msg').textContent='Could not connect. Check the board is on and try again.'}
+};
+$('cal').onclick=async()=>{
+  if(!writers.length){$('msg').textContent='Connect a board first.';return}
+  const res=await Promise.allSettled(writers.map(w=>w.rx.writeValue(new TextEncoder().encode('c'))));
+  const bad=res.filter(r=>r.status==='rejected').length;
+  $('msg').textContent=bad?'Calibration did not start on '+bad+' of '+res.length+' boards. Try again.':'Calibrating '+res.length+(res.length>1?' boards':' board')+'. Keep the muscles relaxed.';
+};
+// Demo readings that react to the baseline test, so the whole flow can be tried without a body
+function demoValue(id){
+  if(flow&&flow.phase==='rec'){const st=flow.steps[flow.i];return st.t==='max'&&st.id===id?55+Math.random()*40:1+Math.random()*5}
+  return Math.random()<.2?40+Math.random()*60:2+Math.random()*10;
+}
+let demo;
+$('demo').onclick=()=>{
+  if(demo){clearInterval(demo);demo=0;return}
+  demo=setInterval(()=>{                       // fake readings for every sensor you have, however many
+    for(const id of sensors.slice())update('demo'+id,id,demoValue(id));
+    $('raw').textContent='Receiving: demo data for '+sensors.length+' sensors';
+  },700);
+  $('msg').textContent='Demo data, not from your body. Tap Try demo again to stop.';
+};
+
+/* ===================== baselines: 0% at rest, 100% at maximum effort =====================
+   Readings are shown as (reading - rest) / (max - rest). Rest is the middle reading while relaxed;
+   max is the highest average of three readings in a row, so one spike cannot set 100%. */
+const clamp=n=>Math.max(0,Math.min(100,n));
+function scale(id,raw){
+  const b=base[id];
+  if(b&&b.max-b.rest>=1)return clamp(Math.round(100*(raw-b.rest)/(b.max-b.rest)));
+  return clamp(Math.round(raw));
+}
+const baseState=id=>{const b=base[id];return !b?'none':b.where!==placedName(id)?'moved':'ok'};
+const needsBase=()=>sensors.filter(id=>baseState(id)!=='ok');
+const median=a=>{const s=a.slice().sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
+function peak(a){
+  if(a.length<3)return a.reduce((x,y)=>x+y,0)/a.length;
+  let best=-Infinity;for(let i=2;i<a.length;i++)best=Math.max(best,(a[i]+a[i-1]+a[i-2])/3);
+  return best;
+}
+const r1=n=>Math.round(n*10)/10;
+let flow=null;
+const liveIds=()=>sensors.filter(id=>Object.values(rows).some(r=>r.label===id&&fresh(r)));
+function openCalib(only){
+  closeCalib();
+  flow={only:!!only,phase:'wait',i:0,rest:{},max:{},ids:[],steps:[],buf:{},msg:[],warn:false,t0:0};
+  $('cbt').dataset.k='';
+  flow.poll=setInterval(()=>{if(flow&&flow.phase==='wait')prepare();renderCalib()},500);
+  prepare();renderCalib();
+  $('calib').scrollIntoView({block:'nearest'});
+}
+function closeCalib(){if(flow){clearInterval(flow.poll);clearInterval(flow.timer)}flow=null;$('calib').hidden=true}
+function prepare(){
+  const live=liveIds();
+  if(!live.length){flow.phase='wait';return}
+  flow.skipped=sensors.filter(id=>!live.includes(id));
+  flow.ids=flow.only?live.filter(id=>baseState(id)!=='ok'):live;
+  if(!flow.ids.length){flow.phase='allset';return}
+  flow.steps=[{t:'rest'},...flow.ids.map(id=>({t:'max',id}))];flow.i=0;flow.phase='ready';
+}
+function stepStart(){
+  flow.phase='count';flow.t0=Date.now();flow.buf={};
+  clearInterval(flow.timer);flow.timer=setInterval(tick,100);renderCalib();
+}
+function tick(){
+  if(!flow)return;
+  const el=(Date.now()-flow.t0)/1000;
+  if(flow.phase==='count'&&el>=3){flow.phase='rec';flow.t0=Date.now();flow.buf={}}
+  else if(flow.phase==='rec'&&el>=4){clearInterval(flow.timer);finishStep();return}
+  renderCalib();
+}
+const sn=id=>`sensor ${sensors.indexOf(id)+1} (${placedName(id)||id})`;
+function finishStep(){
+  const st=flow.steps[flow.i],ids=st.t==='rest'?flow.ids:[st.id];
+  flow.msg=[];flow.warn=false;
+  for(const id of ids){
+    const v=flow.buf[id]||[];
+    if(v.length<3){flow.msg.push(`${sn(id)}: only ${v.length} readings came in. Check it is connected.`);flow.warn=true;continue}
+    if(st.t==='rest'){flow.rest[id]=median(v);flow.msg.push(`${sn(id)}: rest level ${r1(flow.rest[id])}`)}
+    else{
+      flow.max[id]=peak(v);
+      const rest=flow.rest[id]??(base[id]&&base[id].rest)??0,d=flow.max[id]-rest;
+      flow.msg.push(`${sn(id)}: peak ${r1(flow.max[id])} over rest ${r1(rest)}`);
+      if(d<8){flow.msg.push('That is a weak signal. Push harder, or check the sensor sits on the muscle.');flow.warn=true}
+    }
+  }
+  flow.phase='result';renderCalib();
+}
+function stepNext(){
+  flow.i++;
+  if(flow.i<flow.steps.length){flow.phase='ready';renderCalib();return}
+  const saved=[];
+  for(const id of flow.ids){
+    const rest=flow.rest[id]??(base[id]&&base[id].rest),max=flow.max[id];
+    if(rest==null||max==null||max<=rest)continue;
+    base[id]={rest:r1(rest),max:r1(max),at:Date.now(),where:placedName(id)};saved.push(id);
+  }
+  flow.saved=saved;if(saved.length)prof.calibAt=Date.now();
+  saveAll();flow.phase='done';renderTips();renderCalib();
+}
+function renderCalib(){
+  const P=$('calib');
+  if(!flow){P.hidden=true;return}
+  P.hidden=false;
+  const st=flow.steps[flow.i],n=flow.steps.length,nm=esc(prof.name);
+  const B=(a,l,c)=>`<button data-a="${a}"${c?` class="${c}"`:''}>${l}</button>`;
+  const el=flow.t0?(Date.now()-flow.t0)/1000:0,okCount=sensors.filter(id=>baseState(id)==='ok').length;
+  let title='Set baselines',text='',big='',bar=0,btns='';
+  switch(flow.phase){
+    case 'wait':
+      text='Connect your sensor board (or try the demo). Tap Calibrate board first if you normally do. Then you set 0% at rest and 100% at hardest effort for each sensor.';
+      btns=B('connect','Connect a sensor board','go')+B('demo','Try demo')+B('close','Later');break;
+    case 'allset':
+      text='Every sensor already has a baseline where it sits now.';btns=B('all','Redo all')+B('close','Close');break;
+    case 'ready':
+      title=`Step ${flow.i+1} of ${n}`;
+      text=st.t==='rest'
+        ?`<b>Rest.</b> Ask ${nm} to relax completely with arms loose. After a 3 second countdown it records for 4 seconds.`
+        :`<b>${esc(sn(st.id))}.</b> Ask ${nm} to push as hard as they can with this muscle, against a wall or fixed bar if possible. 3 second countdown, then 4 seconds of recording.`;
+      btns=B('start','Start','go')+(st.t==='max'?B('skip','Skip this sensor'):'')
+        +(flow.i===0&&!flow.only&&okCount&&okCount<sensors.length?B('only','Only new or moved sensors'):'')+B('close','Cancel');break;
+    case 'count':
+      title=`Step ${flow.i+1} of ${n}`;text='Get ready.';big=String(Math.max(1,Math.ceil(3-el)));btns=B('close','Cancel');break;
+    case 'rec':
+      title=`Step ${flow.i+1} of ${n}`;text=st.t==='rest'?'Stay relaxed.':'Push as hard as you can.';big=st.t==='rest'?'Relax':'Push';bar=Math.min(100,el/4*100);btns=B('close','Cancel');break;
+    case 'result':
+      title=`Step ${flow.i+1} of ${n}`;text=flow.msg.map(esc).join('<br>');
+      btns=B('start',flow.warn?'Redo':'Redo this step')+B('next',flow.i+1<n?'Next':'Save baselines','go')+B('close','Cancel');break;
+    case 'done':
+      title='Baselines saved';
+      text=flow.saved.length?`${nm}'s percentages now run from 0% at rest to 100% at their maximum.<br>`+flow.saved.map(id=>esc(`${sn(id)}: rest ${base[id].rest}, max ${base[id].max}`)).join('<br>'):'Nothing was saved.';
+      if(flow.skipped&&flow.skipped.length)text+='<br>No readings yet from '+flow.skipped.map(id=>esc(sn(id))).join(', ')+', so they were left out.';
+      btns=B('close','Done','go');break;
+  }
+  $('ct').textContent=title;$('cx').innerHTML=text;$('cbig').textContent=big;$('cbar').style.width=bar+'%';
+  const key=flow.phase+':'+flow.i+':'+okCount+':'+n;
+  if($('cbt').dataset.k!==key){$('cbt').innerHTML=btns;$('cbt').dataset.k=key}
+}
+$('cbt').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||!flow)return;
+  const a=b.dataset.a;
+  if(a==='close')closeCalib();
+  else if(a==='connect')$('add').click();
+  else if(a==='demo')$('demo').click();
+  else if(a==='start')stepStart();
+  else if(a==='next'||a==='skip')stepNext();
+  else if(a==='all'||a==='only'){const only=a==='only';flow.only=only;prepare();$('cbt').dataset.k='';renderCalib()}
+});
+$('basel').onclick=()=>openCalib(false);
+
+/* ===================== muscle catalogue =====================
+   name -> [primary view (0 front, 1 back), anatomical name, what it does] */
+const RAW={
+'Upper chest':[0,'Pectoralis major, clavicular head','lifts the arm forward and up (incline press)'],
+'Mid chest':[0,'Pectoralis major, sternal head','pushes the arm forward and across the body'],
+'Lower chest':[0,'Pectoralis major, costal head','pulls the arm down and in (decline press, dips)'],
+'Serratus anterior':[0,'Serratus anterior','holds the shoulder blade to the ribs and reaches the arm forward'],
+'Front shoulder':[0,'Anterior deltoid','raises the arm forward'],
+'Side shoulder':[0,'Lateral deltoid','raises the arm out to the side'],
+'Rear shoulder':[1,'Posterior deltoid','pulls the arm back (rows, reverse flyes)'],
+'Upper traps':[1,'Upper trapezius','shrugs the shoulder blade up'],
+'Mid traps':[1,'Middle trapezius and rhomboids','squeeze the shoulder blades together'],
+'Lower traps':[1,'Lower trapezius','pulls the shoulder blade down and in'],
+'Neck':[0,'Sternocleidomastoid (front) and neck extensors (back)','turn and tilt the head'],
+'Infraspinatus':[1,'Infraspinatus and teres minor','turn the arm outward and steady the shoulder'],
+'Teres major':[1,'Teres major','pulls the arm down and back and turns it inward'],
+'Lats':[1,'Latissimus dorsi','pulls the arm down and back (pull-ups, rows)'],
+'Lower back':[1,'Erector spinae','extend and brace the spine'],
+'Biceps':[0,'Biceps brachii','bends the elbow and turns the palm up'],
+'Brachialis':[0,'Brachialis','bends the elbow in any hand position'],
+'Brachioradialis':[0,'Brachioradialis','bends the elbow with the thumb up (hammer curl)'],
+'Triceps':[1,'Triceps brachii','straightens the elbow; the long head also pulls the arm back'],
+'Forearm flexors':[0,'Wrist and finger flexors','close the hand and bend the wrist forward'],
+'Forearm extensors':[1,'Wrist and finger extensors','lift the hand back and open the fingers'],
+'Abs':[0,'Rectus abdominis','curls the ribs toward the pelvis'],
+'Obliques':[0,'External oblique','twists and side-bends the trunk'],
+'Glute max':[1,'Gluteus maximus','extends and turns the hip out (squat, deadlift)'],
+'Glute med':[1,'Gluteus medius','lifts the leg out to the side and steadies the pelvis'],
+'Hip (TFL)':[0,'Tensor fasciae latae','flexes the hip and tensions the IT band'],
+'Sartorius':[0,'Sartorius','flexes the hip and knee and turns the thigh out'],
+'Quads (front)':[0,'Rectus femoris','straightens the knee and flexes the hip'],
+'Quads (outer)':[0,'Vastus lateralis','straightens the knee'],
+'Quads (inner)':[0,'Vastus medialis','straightens the knee and steadies the kneecap'],
+'Inner thigh':[0,'Adductors and gracilis','pull the thigh toward the midline'],
+'Hamstrings':[1,'Hamstrings','bend the knee and extend the hip'],
+'Calves':[1,'Gastrocnemius','points the foot down and helps bend the knee'],
+'Soleus':[1,'Soleus','points the foot down, mainly with the knee bent'],
+'Shins':[0,'Tibialis anterior','lifts the foot up'],
+'Peroneals':[0,'Peroneus longus and brevis','turn the foot outward and steady the ankle']};
+const CAT=Object.fromEntries(Object.entries(RAW).map(([k,[v,a,d]])=>[k,{v,a,d}]));
+const NAME=Object.fromEntries(Object.keys(CAT).map(n=>[n.toLowerCase(),n]));
+// muscles drawn on the arm: the woman figure scales these like the arm
+const ARMM=new Set(['Front shoulder','Side shoulder','Rear shoulder','Biceps','Brachialis','Brachioradialis','Triceps','Forearm flexors','Forearm extensors']);
+
+/* ===================== body geometry =====================
+   Half body, man. d = distance from the centre line, y = down (0 head top, 301 sole).
+   Tokens in shape data:  "d,y" torso  |  "aW,y" on the arm  |  "lW,y" on the leg
+   W runs from -1 (inner edge) to +1 (outer edge) of the limb at height y. */
+const OUT=[[5.2,29.5],[5.8,35],[7.2,41],[10.5,44],[16.5,45.6],[22.5,47.6],[28,50.4],[30.2,55],[29.2,62],[26.6,70],[23.8,80],[22.2,90],[20.6,100],[19.2,108],[18.6,114],[19.4,122],[21,130],[23,138],[24.4,146],[25,153],[24.6,162],[23.6,172],[22.6,182],[21.2,192],[19,201],[16.6,209],[15.4,215],[15.4,222],[17,230],[18.6,238],[18.2,246],[16.8,254],[15,263],[13,272],[11.2,281],[10.6,288]];
+const INN=[[1,158],[1.5,166],[2.6,175],[3.6,184],[4.6,193],[5.8,202],[6.4,209],[6.8,215],[6.4,223],[5.8,232],[5.6,242],[5.7,252],[6,262],[6.6,271],[7.2,280],[7.4,288]];
+const FOOT=[[12.2,293],[17,296],[19.6,299.2],[14,301],[8,301],[6.4,298],[6.8,293]];
+const FOOT_B=[[11.4,292.6],[12.6,296.4],[12.4,299.6],[9.6,301],[7.2,300.6],[6.6,297],[6.8,293]];
+const ARM=[[49.4,31,0],[51.2,31.4,7.2],[55,32,10],[60,33,10.8],[66,34.2,10.4],[74,35.8,9.2],[82,37.4,8],[90,39,7.2],[98,40.8,6.4],[104,42,6],[112,43,6.5],[120,44.2,6.3],[130,45.8,5.3],[140,47.4,4.3],[150,49,3.4],[156,50,3.9],[163,51,4.6],[170,51.9,4.4],[176,52.7,3.4],[179.5,53.2,1.6],[181.5,53.4,0]];
+const HEAD=[[0,4.6],[6,5.8],[9.8,10.6],[10.6,17],[9.8,23],[7.8,28.6],[4.6,32.4],[0,33.8]];
+const CX=[60,180];
+
+const lerp=(t,y)=>{
+  if(y<=t[0][1])return t[0][0];
+  for(let k=1;k<t.length;k++)if(y<=t[k][1]){const a=t[k-1],b=t[k];return a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1])}
+  return t[t.length-1][0];
+};
+const ARMCL=ARM.map(r=>[r[1],r[0]]), ARMHW=ARM.map(r=>[r[2],r[0]]);
+const armAt=(w,y)=>lerp(ARMCL,y)+w*lerp(ARMHW,y);
+const legAt=(w,y)=>{const o=lerp(OUT,y),i=lerp(INN,y);return i+(w+1)/2*(o-i)};
+
+// Woman: narrower shoulders, arms and waist, wider hips
+function wide(y,arm){
+  if(body==='man')return 1;
+  if(arm)return .86;
+  const t=[[0,.9],[50,.84],[110,.76],[145,1.08],[215,.9],[310,.88]];
+  const i=t.findIndex(q=>q[0]>=y);
+  if(i<0)return .88;
+  const [y0,a]=t[i-1]||t[0], [y1,b]=t[i];
+  return y1===y0?a:a+(b-a)*(y-y0)/(y1-y0);
+}
+function pt(t){
+  const c=t[0];
+  if(c==='a'||c==='l'){const [w,y]=t.slice(1).split(',').map(Number);return [c==='a'?armAt(w,y):legAt(w,y),y,c==='a']}
+  const [d,y]=t.split(',').map(Number);return [d,y,false];
+}
+const P=s=>s.trim().split(/\s+/).map(pt);
+const F=s=>s.split('|').map(P);
+// a strap: centre line plus half widths
+function S(c,hw){
+  const C=P(c),H=hw.trim().split(/\s+/).map(Number),L=[],R=[];
+  C.forEach((p,i)=>{
+    const a=C[Math.max(0,i-1)],b=C[Math.min(C.length-1,i+1)];
+    let tx=b[0]-a[0],ty=b[1]-a[1];const n=Math.hypot(tx,ty)||1;tx/=n;ty/=n;
+    L.push([p[0]-ty*H[i],p[1]+tx*H[i],p[2]]);R.push([p[0]+ty*H[i],p[1]-tx*H[i],p[2]]);
+  });
+  return L.concat(R.reverse());
+}
+
+/* ===================== muscle shapes =====================
+   [name, view, outline, fibre lines, what exactly]  -  right side only, mirrored on drawing.
+   Listed deep to superficial, so later shapes sit on top. */
+const PARTS=[
+/* ---- front ---- */
+['Serratus anterior',0,P('17,80 20.8,73.5 24.2,71 23.6,76 22.4,83 21.2,91 20,98.6 18.8,103 17,100 16,92 16,85'),F('16.6,85 22.6,81.4|16.2,91 21.8,88.4|16.6,97 20.4,95')],
+['Obliques',0,P('10.6,89.4 13.6,89.6 16.4,92.6 19.2,95.4 18.4,101 17.6,108 17.4,115 18.4,122 19.6,128 20,133 16,136.5 11,139 8.2,139.2 8.8,131 9.8,124 10.4,116 10.8,107 10.6,97'),F('18,100 14,112 11,122|18.2,106 15,118 12.4,128|18,114 16,124 14,132'),'External oblique'],
+['Abs',0,P('1.2,86.5 5,85.2 8.8,86.2 10.2,89 10.3,93.2 9.6,95 5,95.4 1.2,95'),[],'Rectus abdominis, upper'],
+['Abs',0,P('1.2,96.4 5,96.2 9.8,96.4 10.4,98.5 10.5,102.5 9.8,104.6 5,105 1.2,104.8'),[],'Rectus abdominis, upper-middle'],
+['Abs',0,P('1.2,106 5,105.8 9.8,106 10.4,108.5 10.3,112 9.4,114.4 5,114.6 1.2,114.4'),[],'Rectus abdominis, middle'],
+['Abs',0,P('1.2,116.5 5,115.8 9.2,116 9.8,119.5 9,125 7.6,130 5.4,134 2.8,136 1.2,136'),[],'Rectus abdominis, lower'],
+['Inner thigh',0,P('3,145.4 9.6,146.4 12.6,146 l-.26,152 l-.34,160 l-.38,174 l-.34,186 l-.62,189 l-.84,195 l-.97,199 l-.97,184 l-.97,170 l-.98,160 2,152'),[],'Adductor longus, pectineus and gracilis'],
+['Quads (inner)',0,P('l-.34,186 l-.24,198 l-.1,206 l0,208 l-.04,213 l-.4,213.6 l-.7,210.6 l-.88,204.6 l-.97,199 l-.84,195 l-.62,189'),F('l-.5,192 l-.3,208|l-.72,198 l-.55,210'),'Vastus medialis'],
+['Quads (outer)',0,P('l.34,159 l.66,158 l.9,161 l.97,168 l.97,182 l.95,196 l.87,205 l.64,209.6 l.36,209 l.1,206 l.08,202 l.15,190 l.18,176 l.16,162'),F('l.4,164 l.42,204|l.6,162 l.64,206|l.82,166 l.84,200'),'Vastus lateralis'],
+['Quads (front)',0,P('16.6,141.4 19.4,142.4 17.6,150 l.16,162 l.18,176 l.15,190 l.08,202 l0,208 l-.1,206 l-.24,198 l-.34,186 l-.38,174 l-.34,160 l-.26,152 12.6,146'),F('l.08,160 l.06,200|l-.1,162 l-.14,196'),'Rectus femoris'],
+['Hip (TFL)',0,P('19.2,137 22,139 23.4,146 23.6,154 23,160 21.2,158 19.6,150 18.8,142')],
+['Sartorius',0,S('20.4,134 l.74,160 l.3,172 l-.1,186 l-.46,200 l-.68,212 l-.7,222','.5 1 1.2 1.3 1.3 1.1 .4')],
+['Shins',0,P('l.1,222 l.44,223.6 l.6,234 l.58,250 l.4,268 l.16,280 l-.08,278 l-.12,262 l-.1,246 l-.1,232 l-.04,224'),F('l.3,232 l.2,266|l.46,236 l.32,266')],
+['Peroneals',0,P('l.6,226 l.9,230 l.97,240 l.95,254 l.84,266 l.68,270 l.6,258 l.58,244 l.6,232'),F('l.76,232 l.76,262')],
+['Calves',0,P('l-.97,227 l-.7,226 l-.66,240 l-.74,256 l-.9,262 l-.97,246'),[],'Gastrocnemius, medial head'],
+['Triceps',0,P('a-.97,72 a-.66,72 a-.6,86 a-.58,99 a-.8,101 a-.97,94 a-.97,82'),[],'Triceps, long and medial heads'],
+['Brachialis',0,P('a.5,84 a.78,86 a.9,93 a.76,101 a.44,103 a.34,97 a.4,90')],
+['Forearm flexors',0,P('a-.55,100 a.1,104 a.36,110 a.4,124 a.22,138 a.12,150 a-.2,150 a-.6,148 a-.85,136 a-1,120 a-.95,108'),F('a-.5,116 a-.4,148|a-.1,114 a-.1,148|a.2,116 a.1,148'),'Forearm flexor group'],
+['Brachioradialis',0,P('a.75,90 a.95,94 a.97,104 a.95,114 a.78,124 a.56,134 a.38,146 a.28,145 a.38,132 a.42,118 a.46,106 a.5,96')],
+['Biceps',0,P('a-.05,64 a.3,68 a.55,76 a.6,86 a.45,94 a.2,100 a-.05,103.5 a-.3,100 a-.5,92 a-.6,82 a-.5,72 a-.3,66'),F('a.05,68 a.02,84 a.08,100'),'Biceps brachii, both heads'],
+['Lower chest',0,P('2.2,79.2 9,78.2 15.4,76.2 20.6,73.2 24.2,70.6 28,68 29.4,67.6 27.8,70.6 25,73.6 22.2,78.8 18,83.4 13.4,86.2 7.6,86.6 2.2,85'),F('3,83 12,80.4 24,71.4|3,80.6 12,77.8 22,72.4')],
+['Mid chest',0,P('2.2,58.4 6.8,60 12.5,60.6 18,61.2 23,61.6 27.4,62.2 29,65.4 25.6,68.8 21,72 15.4,75.4 9,77.4 2.2,78.4'),F('2.8,64 12,63.4 27,63.8|2.8,71 14,70 25.4,66.4')],
+['Upper chest',0,P('2.2,48.4 7.6,46.8 13.6,47.2 19.4,49 24,52 26.6,56 27.2,60.4 23,60.8 18,60.4 12.5,59.8 6.8,59.2 2.2,57.6'),F('3.6,50 12,54.4 25,58.6|4,55 14,57 24,59.8')],
+['Front shoulder',0,P('18.6,47.6 24,48.8 28,50.6 30.6,50.8 a.05,54 a.12,62 a.16,72 a.2,80 a.18,86 a-.08,82 a-.3,75 a-.5,68 a-.8,62 a-.94,57 22.4,52'),F('a-.3,56 a-.1,80|a-.6,60 a-.05,84|a-.05,58 a.1,80'),'Anterior deltoid'],
+['Side shoulder',0,P('30.6,50.8 36.6,51.8 40.4,55.4 a.96,62 a.97,70 a.9,77 a.7,82 a.4,86 a.18,86 a.2,80 a.16,72 a.12,62 a.05,54'),F('a.4,58 a.35,82|a.7,60 a.55,82'),'Lateral deltoid'],
+['Upper traps',0,P('9.5,44.8 14,45.7 20,47.4 26,49.8 27.6,52.2 22,50 16,48.6 10.4,47.2')],
+['Neck',0,P('4.4,31 6.4,31.5 6.9,37 8.3,44 10,47 6,47.6 2.4,47 3,41 3.9,35'),[],'Sternocleidomastoid'],
+/* ---- back ---- */
+['Lower back',1,P('1.4,98 5,97.2 8.2,100.4 9.2,108 9.2,118 8.2,126 6,132 3,135 1.4,134.2'),F('3,100 3.2,118 3,132|6,100 6.6,118 5.6,130'),'Erector spinae'],
+['Lats',1,P('4,90.5 8,86 12.6,83 17,81.4 21.6,78.6 24.8,73.4 24.1,77.6 23.2,84.4 21.8,94 20.2,104 19.2,113 20,121.6 16.4,126.4 11.6,124.8 9.8,116 9.2,106 6.2,98.6'),F('5,92 14,86 24,76|8,104 16,95 24.4,78|11,118 18,104 25,79|16,124 21,108 25.4,80')],
+['Obliques',1,P('17.8,114 18.2,118 19.8,126 20.6,131 19,130.4 16.8,127 16.4,120'),[],'External oblique, flank'],
+['Teres major',1,P('11.2,78.4 16.8,75.6 22.4,72 27,69.6 a-.62,73 a-.5,80 a-.7,83 23.2,80.4 19.4,81.4 14.4,84 10.6,82.4')],
+['Infraspinatus',1,P('9,60.6 15,59.4 21,58.8 25.4,57.8 26,62.6 24.6,66.8 21.6,71 16.8,74 11.2,78.4 8.6,76.4 8,70 8.2,64'),F('10,64 17,63 24.6,61.4|9.4,70 16,69 23,66.6'),'Infraspinatus and teres minor'],
+['Mid traps',1,P('1.4,62 4.4,61.2 9.2,59.6 9,64 8.4,72 8,78.6 4.8,81 1.6,84'),F('2,66 8,63.4|2,74 7.6,70|2.4,80 7.6,76'),'Rhomboids'],
+['Lower traps',1,P('1,64 4.4,62.6 9,59.8 8.2,64 7,72 5.6,82 3.8,92 1.8,99.6 1,100'),F('1.6,66 6,63|1.6,76 6.4,72|1.6,88 4.6,84')],
+['Mid traps',1,P('1,45 3.6,47.2 8,49.8 14.6,51.8 21,53.2 27.2,54.2 26.2,57 21,58.4 15,59.2 9,60.2 4.4,62.4 1,63.8'),F('1.4,48 12,55.4 25,56|1.4,56 10,57.6 24,57'),'Middle trapezius'],
+['Upper traps',1,P('1,33 4.8,33.5 6.2,38.5 8.2,42.6 12.4,44.8 18.2,46.2 24,48.4 28,51.4 27.2,54 21,53 14.6,51.6 8,49.6 3.6,47 1,44.6'),F('2,36 6,41 12,46.6 20,50|3,40 7.6,44.6 15,48.6 24,52')],
+['Neck',1,P('1.2,29.6 4.6,29.8 5.5,34 6,39 5,43.4 3,46.4 1.2,46'),[],'Neck extensors (splenius, semispinalis)'],
+['Triceps',1,P('a-1,64 a-.5,63 a-.1,68 a.1,78 a.16,90 a.1,100 a-.1,104 a-.5,102 a-.85,95 a-.97,85 a-.97,72'),F('a-.5,68 a-.4,86 a-.3,100'),'Triceps, long head'],
+['Triceps',1,P('a.2,76 a.6,74 a.9,78 a.97,88 a.88,98 a.58,103 a.28,100 a.14,92 a.14,82'),F('a.5,84 a.52,98'),'Triceps, lateral head'],
+['Forearm extensors',1,P('a.62,100 a.9,98 a.97,106 a.96,116 a.82,128 a.62,140 a.5,148 a.38,146 a.44,132 a.46,118 a.48,108'),[],'Wrist extensors (radial side)'],
+['Forearm extensors',1,P('a.38,104 a-.2,106 a-.7,108 a-.92,116 a-.88,130 a-.7,142 a-.4,150 a-.1,150 a.15,148 a.3,140 a.36,126 a.38,114'),F('a-.5,114 a-.4,148|a-.1,112 a-.05,148|a.2,112 a.2,146'),'Finger extensors and ulnar wrist extensor'],
+['Rear shoulder',1,P('22,56.6 26.6,54 28.6,51.6 30.6,50.8 a.05,54 a.12,62 a.12,72 a.1,80 a.22,86 a-.06,83 a-.4,75 a-.7,67 a-.9,60 a-1,57'),F('a-.3,58 a.1,80|a-.6,62 a0,82'),'Posterior deltoid'],
+['Side shoulder',1,P('30.6,50.8 36.6,51.8 40.4,55.4 a.96,62 a.97,70 a.9,77 a.7,82 a.4,86 a.22,87 a.1,80 a.12,72 a.12,62 a.05,54'),F('a.55,62 a.5,82'),'Lateral deltoid'],
+['Glute med',1,P('5,131 11,127.5 16.5,127 20.6,130.4 22.2,136.6 23.4,144 22.4,150 18,146 12,141 7,136'),F('10,129 14,136 18,142|15,128 19,134 22,141')],
+['Glute max',1,P('1.3,138 6,134 10,138.4 16,144 22.4,150 23.6,156 22.6,164 19,168 12,168.6 6,166.4 2.4,162 1.3,156'),F('2.4,140 11,148 20,158|2.4,148 10,156 17,164|4,134 13,142 22.2,152')],
+['Inner thigh',1,P('l-.97,164 l-.56,163 l-.52,174 l-.54,184 l-.8,188 l-.97,190'),[],'Adductor magnus'],
+['Hamstrings',1,P('l.2,166 l.6,166 l.9,168 l.97,176 l.97,190 l.94,202 l.88,212 l.78,218 l.66,214 l.58,204 l.46,194 l.32,184 l.22,174'),F('l.5,170 l.62,208|l.74,172 l.78,206'),'Biceps femoris (outer hamstring)'],
+['Hamstrings',1,P('l-.5,166 l-.1,166 l.18,170 l.2,178 l.1,190 l-.1,200 l-.3,208 l-.46,214 l-.54,206 l-.54,196 l-.54,184 l-.52,174'),F('l-.2,170 l-.2,206'),'Semitendinosus (inner hamstring)'],
+['Hamstrings',1,P('l-.97,186 l-.62,184 l-.54,184 l-.54,196 l-.54,206 l-.52,214 l-.7,216 l-.88,212 l-.96,202 l-.97,194'),[],'Semimembranosus (inner hamstring)'],
+['Calves',1,P('l-.5,222 l-.1,223 l-.02,232 l-.05,246 l-.12,258 l-.22,266 l-.4,268 l-.62,262 l-.85,250 l-.96,236 l-.9,226 l-.7,222'),F('l-.6,228 l-.5,254|l-.3,226 l-.3,258'),'Gastrocnemius, medial head'],
+['Calves',1,P('l.1,223 l.5,222 l.78,225 l.9,232 l.94,242 l.82,254 l.6,264 l.4,268 l.22,264 l.1,254 l.04,244 l.02,232'),F('l.4,228 l.4,258|l.7,230 l.6,256'),'Gastrocnemius, lateral head'],
+['Soleus',1,P('l.55,258 l.9,252 l.96,262 l.9,272 l.7,278 l.52,276 l.42,268 l.5,262'),[],'Soleus, outer side'],
+['Soleus',1,P('l-.9,254 l-.6,264 l-.45,274 l-.58,280 l-.82,276 l-.94,266'),[],'Soleus, inner side']
+].map(([m,v,pts,fib,sub])=>({m,v,pts,fib:fib||[],sub:sub||''}));
+
+/* landmarks drawn over the muscles:  l dashed line | m centre line (once) | e ellipse | c dots | t tendon */
+const BONES=[
+['l',0,P('2.6,47 8,45.8 14,46.4 20,48 25.6,50.6 29,52.2')],
+['m',0,P('0,47.4 0,85.6')],['m',0,P('0,86 0,136')],
+['e',0,P('0,116'),.9,1.5],
+['l',0,P('20.4,133.6 15,137 10,140 5,143.4')],
+['e',0,P('l0,213'),3.6,4.6],
+['l',0,P('l-.02,218 l.02,228')],
+['l',0,P('l.95,162 l.97,182 l.95,202 l.86,210')],
+['l',0,P('l-.2,222 l-.22,250 l-.15,278')],
+['e',0,P('l.9,283'),1.8,2.4],['e',0,P('l-.9,282'),1.8,2.4],
+['l',0,P('a-.9,150 a.9,150')],
+['l',0,P('9.4,297.6 9.4,300.6')],['l',0,P('11.9,297.8 11.9,301')],['l',0,P('14.4,298 14.4,301')],['l',0,P('16.9,298.4 16.9,300.8')],
+['l',0,P('a-.5,168 a-.5,177')],['l',0,P('a-.1,168 a-.1,179')],['l',0,P('a.3,168 a.3,178')],
+['c',1,P('0,47 0,53 0,59 0,65 0,71 0,77 0,83 0,89 0,95 0,101 0,107 0,113 0,119 0,125'),.75],
+['l',1,P('6.2,58.2 14,56 22,53.8 28.2,52')],
+['l',1,P('6.4,58.6 7.8,68 8.6,78 10.6,83 16,79 22,72 25.8,64 27,56')],
+['c',1,P('5.8,129.4'),1.1],
+['l',1,P('10,126.6 16.2,126.2 21.4,129.6 24.4,135.4')],
+['e',1,P('a-.2,102'),2.8,2.4],
+['t',1,P('a-.3,94 a.2,92 a.26,102 a0,106 a-.3,102')],
+['t',1,S('l-.02,264 l-.02,276 l-.02,289','.9 1.3 1.7')]
+];
+
+/* ===================== drawing helpers ===================== */
+const f=n=>n.toFixed(2);
+function cr(Q){ // closed smooth curve through the points
+  const n=Q.length;let d='M'+f(Q[0][0])+','+f(Q[0][1]);
+  for(let i=0;i<n;i++){
+    const a=Q[(i+n-1)%n],b=Q[i],c=Q[(i+1)%n],e=Q[(i+2)%n];
+    d+=`C${f(b[0]+(c[0]-a[0])/6)},${f(b[1]+(c[1]-a[1])/6)} ${f(c[0]-(e[0]-b[0])/6)},${f(c[1]-(e[1]-b[1])/6)} ${f(c[0])},${f(c[1])}`;
+  }
+  return d+'Z';
+}
+function open(Q){ // open smooth curve
+  const n=Q.length;let d='M'+f(Q[0][0])+','+f(Q[0][1]);
+  for(let i=0;i<n-1;i++){
+    const a=Q[Math.max(0,i-1)],b=Q[i],c=Q[i+1],e=Q[Math.min(n-1,i+2)];
+    d+=`C${f(b[0]+(c[0]-a[0])/6)},${f(b[1]+(c[1]-a[1])/6)} ${f(c[0]-(e[0]-b[0])/6)},${f(c[1]-(e[1]-b[1])/6)} ${f(c[0])},${f(c[1])}`;
+  }
+  return d;
+}
+// screen points for one side (sg -1 = left of the picture, +1 = right)
+const sc=(v,sg,list)=>list.map(([d,y,a])=>[CX[v]+sg*d*wide(y,a),y]);
+const sgRight=v=>v===0?-1:1;           // picture side of the person's right
+const TRUNK=[FOOT,FOOT_B].map(ft=>[...OUT,...ft,...INN.slice().reverse()].map(([d,y])=>[d,y,false]));
+const ARMLINE=(()=>{const o=[],n=[];for(const [y,c,h] of ARM){if(!h){o.push([c,y,true]);continue}o.push([c+h,y,true]);n.push([c-h,y,true])}return o.concat(n.reverse())})();
+
+function figure(v){
+  const r=sc(v,1,TRUNK[v]),l=sc(v,-1,TRUNK[v]).reverse();
+  let g=`<path class="body" d="${cr(r.concat(l))}"/>`;
+  for(const sg of[-1,1])g+=`<path class="body" d="${cr(sc(v,sg,ARMLINE))}"/>`;
+  return g;
+}
+function head(v){
+  const mid=HEAD.slice(1,-1).map(([d,y])=>[d,y,false]);
+  const top=sc(v,1,[[0,HEAD[0][1],false]]),chin=sc(v,1,[[0,HEAD[HEAD.length-1][1],false]]);
+  let g=`<path class="body" d="${cr(top.concat(sc(v,1,mid),chin,sc(v,-1,mid).reverse()))}"/>`;
+  for(const sg of[-1,1]){const [[x,y]]=sc(v,sg,[[10.6,19.5,false]]);g+=`<ellipse class="body" cx="${f(x)}" cy="${f(y)}" rx="1.5" ry="3.2"/>`}
+  return g;
+}
+const HIT=[];
+function muscles(v,on){
+  let out='';
+  PARTS.forEach((p,i)=>{
+    if(p.v!==v)return;
+    for(const sg of[-1,1]){
+      const side=sg===sgRight(v)?'Right':'Left',Q=sc(v,sg,p.pts),key=p.m+'|'+side;
+      HIT.push({v,i,side,Q});
+      out+=`<path class="m${on.has(key)?' on':''}" data-p="${i}" data-s="${side}" data-k="${key}" d="${cr(Q)}"><title>${side} ${p.m.toLowerCase()}${p.sub?' ('+p.sub.toLowerCase()+')':''}</title></path>`;
+      for(const ln of p.fib)out+=`<path class="fib" d="${open(sc(v,sg,ln))}"/>`;
+    }
+  });
+  return out;
+}
+function bones(v){
+  let out='';
+  for(const [k,bv,a,b,c] of BONES){
+    if(bv!==v)continue;
+    for(const sg of[-1,1]){
+      if(k==='m'&&sg<0)continue;
+      if(k==='l'||k==='m')out+=`<path class="bone" d="${open(sc(v,sg,a))}"/>`;
+      else if(k==='t')out+=`<path class="tdn" d="${cr(sc(v,sg,a))}"/>`;
+      else for(const [d,y,arm] of a){
+        if(d===0&&sg<0)continue;
+        const x=CX[v]+sg*d*wide(y,arm);
+        out+=k==='e'?`<ellipse class="bone" cx="${f(x)}" cy="${f(y)}" rx="${b}" ry="${c}"/>`:`<circle class="pt" cx="${f(x)}" cy="${f(y)}" r="${b}"/>`;
+      }
+    }
+  }
+  return out;
+}
+
+/* ===================== movements and recommended spots ===================== */
+const PLANS={
+'Bench press':['Mid chest','Front shoulder','Triceps'],
+'Incline press':['Upper chest','Front shoulder','Triceps'],
+'Push-up':['Mid chest','Triceps','Abs'],
+'Chest focus':['Upper chest','Mid chest','Lower chest'],
+'Overhead press':['Front shoulder','Side shoulder','Triceps'],
+'Pull-up':['Lats','Biceps','Mid traps'],
+'Row':['Lats','Mid traps','Biceps'],
+'Biceps curl':['Biceps','Forearm flexors','Front shoulder'],
+'Squat':['Quads (front)','Glute max','Lower back'],
+'Deadlift':['Glute max','Hamstrings','Lower back'],
+'Lunge':['Quads (front)','Glute med','Hamstrings'],
+'Calf raise':['Calves','Quads (front)','Hamstrings'],
+'Crunch':['Abs','Obliques','Quads (front)']};
+// view (0 front, 1 back), spot on the body, placement tip
+const SPOT={
+'Upper chest':[0,'12,53','just below the collarbone'],
+'Mid chest':[0,'10,68','mid-chest, beside the breastbone'],
+'Lower chest':[0,'12,80','just above the lower edge of the chest'],
+'Front shoulder':[0,'a-.45,62','front of the shoulder, below the bony tip'],
+'Side shoulder':[0,'a.6,64','outer side of the shoulder'],
+'Biceps':[0,'a-.08,90','middle of the front of the upper arm'],
+'Triceps':[1,'a-.45,84','back of the upper arm, halfway down'],
+'Forearm flexors':[0,'a-.2,114','palm side of the forearm, near the elbow'],
+'Upper traps':[1,'14,48.6','between the neck and the shoulder tip'],
+'Mid traps':[1,'10,55','between the shoulder blade and spine'],
+'Lats':[1,'19,92','below the armpit, on the side of the back'],
+'Lower back':[1,'5,112','two finger widths beside the spine'],
+'Abs':[0,'5.4,110','beside and just above the belly button'],
+'Obliques':[0,'14.6,118','side of the waist'],
+'Glute max':[1,'12,153','middle of the buttock'],
+'Glute med':[1,'17,138','upper outer hip, below the waistband'],
+'Quads (front)':[0,'l-.1,174','middle of the front of the thigh'],
+'Quads (inner)':[0,'l-.5,203','inner thigh just above the knee'],
+'Hamstrings':[1,'l.55,186','middle of the back of the thigh'],
+'Calves':[1,'l.5,238','the bulge of the upper calf']};
+
+/* ===================== where each sensor sits =====================
+   placement = {m: muscle, side: 'Left'|'Right', v: view, dx: signed offset from the centre line
+   (man proportions), y, sub: exact muscle}  Recommended spots come from the movement;
+   a tap on the body or a change in the muscle list replaces them for that movement. */
+const area=Q=>{let a=0;for(let i=0;i<Q.length;i++){const [x1,y1]=Q[i],[x2,y2]=Q[(i+1)%Q.length];a+=x1*y2-x2*y1}return a/2};
+function cent(Q){let a=0,x=0,y=0;for(let i=0;i<Q.length;i++){const [x1,y1]=Q[i],[x2,y2]=Q[(i+1)%Q.length],k=x1*y2-x2*y1;a+=k;x+=(x1+x2)*k;y+=(y1+y2)*k}a/=2;return[x/(6*a),y/(6*a)]}
+const CEN={};
+function centre(m){
+  if(CEN[m])return CEN[m];
+  const v=CAT[m].v;let best=null,ba=-1;
+  for(const p of PARTS)if(p.m===m&&p.v===v){const a=Math.abs(area(p.pts));if(a>ba){ba=a;best=p}}
+  const c=cent(best.pts);
+  return CEN[m]={v,d:Math.abs(c[0]),y:c[1]};
+}
+function spotFor(m,side){
+  const sp=SPOT[m];let v,d,y;
+  if(sp){v=sp[0];[d,y]=pt(sp[1])}else({v,d,y}=centre(m));
+  return {m,side,v,dx:sgRight(v)*(side==='Right'?1:-1)*d,y};
+}
+const move=()=>$('move').value;
+// Suggested spots for sensors beyond the movement's three
+const EXTRA=['Mid chest','Biceps','Quads (front)','Lats','Abs','Glute max','Front shoulder','Hamstrings'];
+function recommended(i){
+  const plan=PLANS[move()];
+  if(i<plan.length){const m=plan[i];return Object.assign(spotFor(m,'Right'),{tip:SPOT[m][2]})}
+  const m=EXTRA.filter(x=>!plan.includes(x))[i-plan.length]||'Mid chest';
+  return Object.assign(spotFor(m,'Right'),{tip:'Suggested spot. Tap the body to put it somewhere else.'});
+}
+function mine(i){
+  const c=(custom[move()]||{})[sensors[i]];
+  return c&&CAT[c.m]&&(c.side==='Left'||c.side==='Right')&&(c.v===0||c.v===1)&&isFinite(c.dx)&&isFinite(c.y)?c:null;
+}
+const cur=i=>mine(i)||recommended(i);
+const isCustom=i=>!!mine(i);
+function placedName(label){const i=sensors.indexOf(label);if(i<0)return null;const p=cur(i);return p.side+' '+p.m.toLowerCase()}
+function place(i,p){
+  const mv=move();
+  if(p){(custom[mv]=custom[mv]||{})[sensors[i]]=p}
+  else if(custom[mv]){delete custom[mv][sensors[i]];if(!Object.keys(custom[mv]).length)delete custom[mv]}
+  saveAll();
+}
+function syncRows(){for(const r of Object.values(rows))r.nm.textContent=placedName(r.label)||r.label}
+
+/* ===================== view, drawing, cards ===================== */
+let vmode=matchMedia('(min-width:520px)').matches?2:0;   // 0 front, 1 back, 2 both
+let armed=-1, popped=-1;
+const HINT='Tap any muscle to see what it does. To move a sensor, choose it above, then tap where you put it.';
+const say=t=>{$('mapnote').textContent=t};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function paintViews(){for(const b of document.querySelectorAll('#views button'))b.setAttribute('aria-pressed',+b.dataset.view===vmode)}
+function pickView(){if(vmode<2&&!sensors.some((_,i)=>cur(i).v===vmode))vmode=cur(0).v;paintViews()}
+
+function draw(){try{drawMap()}catch(e){$('map').textContent='The body map could not be drawn: '+e.message}}
+function drawMap(){
+  const marks=sensors.map((_,i)=>cur(i));
+  const on=new Set(marks.map(p=>p.m+'|'+p.side));
+  HIT.length=0;
+  let g='';
+  for(const v of[0,1])g+=figure(v)+muscles(v,on)+bones(v)+head(v)+`<text class="lbl" x="${CX[v]}" y="311">${v?'Back':'Front'}</text>`;
+  marks.forEach((p,i)=>{
+    if(vmode<2&&p.v!==vmode)return;
+    const x=CX[p.v]+p.dx*wide(p.y,ARMM.has(p.m)),y=p.y;
+    if(isCustom(i)){
+      const r=recommended(i);
+      if(vmode===2||r.v===vmode)g+=`<circle class="ghost" cx="${f(CX[r.v]+r.dx*wide(r.y,ARMM.has(r.m)))}" cy="${f(r.y)}" r="5.8"/>`;
+    }
+    g+=`<g class="dot${armed===i?' cur':''}${popped===i?' pop':''}" data-i="${i}"><circle class="hit" cx="${f(x)}" cy="${f(y)}" r="9"/><circle class="d" cx="${f(x)}" cy="${f(y)}" r="5.2"/><text x="${f(x)}" y="${f(y+2.3)}">${i+1}</text></g>`;
+  });
+  const vb=vmode===2?'0 0 240 315':vmode===0?'0 0 120 315':'120 0 120 315';
+  $('map').innerHTML=`<svg class="${armed>=0?'armed':''}" viewBox="${vb}" role="img" aria-label="Muscle map with sensor placement">${g}</svg>`;
+}
+function pinText(id){
+  const [base,k]=id.split('#'),pin=PIN[base];
+  return (k?', board '+k:'')+(pin?', pin '+pin:/^S\d+$/.test(id)?'':', '+base);
+}
+const baseTag=id=>({none:' · no baseline',moved:' · moved since baseline',ok:''})[baseState(id)];
+function renderTips(){
+  $('tips').innerHTML=sensors.map((l,i)=>{
+    const p=cur(i),c=isCustom(i),r=recommended(i);
+    const where=c?'Placed by you. Recommended: right '+r.m.toLowerCase()+'.':r.tip;
+    return `<li><button class="s" data-i="${i}" aria-pressed="${armed===i}"><span class="n">${i+1}</span><span><b>${p.side} ${esc(p.m.toLowerCase())}</b> <small>${p.v?'back':'front'}${pinText(l)}${baseTag(l)}</small>${armed===i?`<small>${esc(p.sub||CAT[p.m].a)}</small><small>${esc(where)}</small>`:''}</span><b class="live" data-l="${esc(l)}">--</b></button>`
+      +`<div class="act">${c?`<button class="rs" data-i="${i}" aria-label="Put sensor ${i+1} back on the recommended spot">Reset</button>`:''}<button class="rm" data-i="${i}" aria-label="Remove sensor ${i+1}"${sensors.length<2?' disabled':''}>Remove</button></div></li>`;
+  }).join('');
+  $('addsensor').disabled=sensors.length>=MAX;
+  paintLive();
+}
+function addSensor(){
+  if(sensors.length>=MAX)return;
+  let label=removed.shift();
+  if(!label){let n=sensors.length+1;while(sensors.includes('S'+n)||removed.includes('S'+n))n++;label='S'+n}
+  sensors.push(label);saveAll();
+  changed(`Sensor ${sensors.length} added. Tap the body to place it.`,sensors.length-1);
+  armed=sensors.length-1;renderTips();draw();
+}
+function removeSensor(i){
+  if(sensors.length<2)return;
+  const label=sensors.splice(i,1)[0];
+  if(!/^S\d+$/.test(label))removed.push(label);           // a board label stays removed until you add it back
+  for(const [k,r] of Object.entries(rows))if(r.label===label){r.el.remove();delete rows[k]}
+  saveAll();pickView();
+  changed(`Sensor removed. ${sensors.length} left.`);
+}
+function changed(msg,pop=-1){armed=-1;popped=pop;syncRows();renderTips();draw();say(msg)}
+
+/* ---- taps ---- */
+function polyDist(Q,x,y){
+  let inside=false,min=1e9;
+  for(let i=0,j=Q.length-1;i<Q.length;j=i++){
+    const [a,b]=Q[i],[c,d]=Q[j];
+    if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)inside=!inside;
+    const dx=c-a,dy=d-b,t=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy||1)));
+    min=Math.min(min,Math.hypot(x-a-t*dx,y-b-t*dy));
+  }
+  return inside?0:min;
+}
+function nearest(v,x,y){
+  let best=null,bd=1e9;
+  for(const h of HIT){if(h.v!==v)continue;const d=polyDist(h.Q,x,y);if(d<bd){bd=d;best=h}}
+  return bd<=6?best:null;
+}
+$('map').addEventListener('click',e=>{
+  const svg=$('map').querySelector('svg');if(!svg)return;
+  const dot=e.target.closest('.dot');
+  if(dot){armed=armed===+dot.dataset.i?-1:+dot.dataset.i;renderTips();draw();say(armed<0?HINT:armText());return}
+  const q=svg.createSVGPoint();q.x=e.clientX;q.y=e.clientY;
+  const s=q.matrixTransform(svg.getScreenCTM().inverse()),v=s.x<120?0:1;
+  const el=e.target.closest('.m');
+  const hit=el?{i:+el.dataset.p,side:el.dataset.s}:nearest(v,s.x,s.y);
+  if(!hit){say('No muscle there. Tap closer to a muscle.');return}
+  const p=PARTS[hit.i],c=CAT[p.m];
+  if(armed>=0){
+    const n=armed,dx=(s.x-CX[v])/wide(s.y,ARMM.has(p.m));
+    place(n,{m:p.m,side:hit.side,v,dx:+dx.toFixed(2),y:+s.y.toFixed(1),sub:p.sub});
+    changed(`Sensor ${n+1} is now on your ${hit.side.toLowerCase()} ${p.m.toLowerCase()}.`,n);
+  }else{
+    for(const x of svg.querySelectorAll('.sel'))x.classList.remove('sel');
+    for(const x of svg.querySelectorAll(`[data-k="${p.m}|${hit.side}"]`))x.classList.add('sel');
+    say(`${hit.side} ${p.m.toLowerCase()} · ${p.sub?p.sub+'. ':''}${c.a} ${c.d}.`);
+  }
+});
+function armText(){return `Tap the muscle where sensor ${armed+1} is. Switch Front or Back if you need to. Tap its card again to cancel.`}
+$('tips').addEventListener('click',e=>{
+  const rs=e.target.closest('.rs'),rm=e.target.closest('.rm'),s=e.target.closest('.s');
+  if(rm)removeSensor(+rm.dataset.i);
+  else if(rs){const i=+rs.dataset.i;place(i,null);changed(`Sensor ${i+1} is back on the recommended spot.`,i)}
+  else if(s){const i=+s.dataset.i;armed=armed===i?-1:i;renderTips();draw();say(armed<0?HINT:armText())}
+});
+$('addsensor').onclick=addSensor;
+for(const b of document.querySelectorAll('#views button'))b.onclick=()=>{vmode=+b.dataset.view;paintViews();draw()};
+
+for(const name of Object.keys(PLANS))$('move').add(new Option(name));
+$('move').onchange=()=>{armed=-1;popped=-1;pickView();syncRows();renderTips();draw();say(HINT)};
+function paintBody(){for(const btn of document.querySelectorAll('#who button'))btn.setAttribute('aria-pressed',btn.dataset.body===body)}
+function choose(b){
+  body=b;prof.body=b;saveAll();paintBody();draw();
+}
+for(const btn of document.querySelectorAll('#who button'))btn.onclick=()=>choose(btn.dataset.body);
+renderClients();
+</script></body></html>
