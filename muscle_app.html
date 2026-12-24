@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muscle monitor</title>
+<style>
+:root{--bg:#eef2f6;--ink:#14213d;--card:#fff;--line:#c9d3df;--fire:#c8235b;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101a2e;--ink:#e8eef7;--card:#182540;--line:#34466a;--fire:#ff5c8d;color-scheme:dark}}
+body{margin:0 auto;max-width:34rem;padding:1rem;background:var(--bg);color:var(--ink);font:1rem/1.4 system-ui,sans-serif}
+h1{font-size:1.1rem;margin:0}
+#top{font-size:2.4rem;font-weight:800;line-height:1.1;margin:.5rem 0 1rem;color:var(--fire)}
+button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:.4rem;padding:.55rem .8rem}
+.row{background:var(--card);padding:.6rem;margin-top:.5rem;border-radius:.4rem}
+.head{display:flex;justify-content:space-between;gap:.5rem;align-items:center}
+select{max-width:75%;padding:.3rem}
+.bar{height:.9rem;margin-top:.5rem;background:var(--line)}
+.bar i{display:block;height:100%;width:0;background:var(--fire)}
+</style></head><body>
+<h1>Muscle monitor</h1>
+<div id="top">No signal yet</div>
+<button id="add">Connect a sensor board</button>
+<button id="cal">Calibrate</button>
+<button id="demo">Try demo</button>
+<p id="msg" role="status">Connect a board, then calibrate.</p>
+<div id="list"></div>
+<script>
+const SVC='6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+      RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e',
+      TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const MUSCLES=['Upper chest','Mid chest','Lower chest','Front shoulder','Side shoulder','Rear shoulder',
+ 'Biceps','Triceps','Forearm flexors','Forearm extensors','Upper traps','Mid traps','Lats',
+ 'Lower back','Abs','Obliques','Glute max','Glute med','Quads (front)','Quads (outer)','Quads (inner)',
+ 'Hamstrings','Inner thigh','Calves','Shins','Neck'];
+const $=id=>document.getElementById(id);
+const rows={}, writers=[];
+let saved={};
+try{saved=JSON.parse(localStorage.getItem('muscles'))||{}}catch(e){}
+
+function makeRow(key,label){
+  const el=document.createElement('div');el.className='row';
+  el.innerHTML='<div class="head"><select aria-label="Muscle"></select><b>0%</b></div><div class="bar"><i></i></div>';
+  const s=el.querySelector('select');
+  for(const side of ['Left','Right'])for(const m of MUSCLES)s.add(new Option(side+' '+m.toLowerCase()));
+  const guess={Upper:'Right upper chest',Mid:'Right mid chest',Lower:'Right lower chest'};
+  s.value=saved[key]||guess[label]||s.options[0].value;
+  s.onchange=()=>{saved[key]=s.value;try{localStorage.setItem('muscles',JSON.stringify(saved))}catch(e){}};
+  $('list').append(el);
+  return rows[key]={el,s,pct:0,at:0};
+}
+function update(key,label,pct){
+  const r=rows[key]||makeRow(key,label);
+  r.pct=pct;r.at=Date.now();
+  r.el.querySelector('b').textContent=pct+'%';
+  r.el.querySelector('i').style.width=pct+'%';
+}
+function handle(board,line){
+  const found=[...line.matchAll(/(\w+) (\d+)%/g)];
+  if(!found.length){$('msg').textContent=line;return}
+  for(const [,label,p] of found)update(board+label,label,Math.min(100,+p));
+}
+setInterval(()=>{
+  const live=Object.values(rows).filter(r=>Date.now()-r.at<2000);
+  const best=live.sort((a,b)=>b.pct-a.pct)[0];
+  $('top').textContent=!best?'No signal yet':best.pct>10?best.s.value:'At rest';
+},300);
+
+$('add').onclick=async()=>{
+  if(!navigator.bluetooth){$('msg').textContent='This browser has no Bluetooth. Use Chrome on Android or the Bluefy browser on iPhone.';return}
+  try{
+    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
+    const svc=await(await dev.gatt.connect()).getPrimaryService(SVC);
+    const tx=await svc.getCharacteristic(TX), rx=await svc.getCharacteristic(RX);
+    let buf='';
+    tx.addEventListener('characteristicvaluechanged',e=>{
+      buf+=new TextDecoder().decode(e.target.value);
+      const lines=buf.split('\n');buf=lines.pop();
+      lines.forEach(l=>handle(dev.id,l));
+    });
+    await tx.startNotifications();
+    const w={dev,rx};writers.push(w);
+    dev.addEventListener('gattserverdisconnected',()=>{
+      writers.splice(writers.indexOf(w),1);$('msg').textContent='A board disconnected. Connect it again.';
+    });
+    $('msg').textContent='Connected. Tap Calibrate.';
+  }catch(e){$('msg').textContent='Could not connect. Check the board is on and try again.'}
+};
+let next=0;
+$('cal').onclick=async()=>{
+  if(!writers.length){$('msg').textContent='Connect a board first.';return}
+  const n=next++%writers.length;
+  try{await writers[n].rx.writeValue(new TextEncoder().encode('c'))}
+  catch(e){$('msg').textContent='Calibration did not start. Try again.'}
+};
+let demo;
+$('demo').onclick=()=>{
+  if(demo){clearInterval(demo);demo=0;return}
+  demo=setInterval(()=>handle('demo',['Upper','Mid','Lower'].map(n=>n+' '+Math.floor(Math.random()*100)+'%').join('  ')),700);
+  $('msg').textContent='Demo data, not from your body. Tap Try demo again to stop.';
+};
+</script></body></html>
